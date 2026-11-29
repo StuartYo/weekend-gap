@@ -4,7 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "hardhat test",
+    "demo": "node scripts/demo.mjs",
+    "fetch-rounds": "node scripts/fetch-rounds.mjs"
   },
   "keywords": [],
   "author": "",
