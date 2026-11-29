@@ -6,7 +6,9 @@ Built for Base Stocks Maxxing Season, **Programmable Stock Markets** track. Prot
 
 ![Weekend Gap, Saturday: markets open while the feeds are frozen](docs/screen-open.png)
 
-Demo video: `demo.mp4` (see submission post).
+![Sunday night: the feed woke up and every market settled itself](docs/screen-settled.png)
+
+Demo video: linked in the submission post on X.
 
 ## The problem
 
