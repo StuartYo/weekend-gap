@@ -4,17 +4,7 @@
 import { writeFileSync, mkdirSync } from 'node:fs';
 
 const RPC = process.env.BASE_RPC || 'https://mainnet.base.org';
-// Proxy addresses from Chainlink's Base mainnet feed directory ("Coinbase <TICKER>", us_equities_24/5).
-export const FEEDS = {
-  NVDA: '0x04689a41629776563E6822F76f2e57D148d28513',
-  AAPL: '0x787f13dEa48Db0897CbCDD985de77809D837F988',
-  TSLA: '0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4',
-  MSFT: '0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c',
-  AMZN: '0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295',
-  GOOGL: '0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2',
-  META: '0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D',
-  COIN: '0x408e44f504A7371a345F03a73dDC96A4b48e8aa7',
-};
+import { FEEDS } from './feeds.mjs';
 
 async function call(to, data) {
   for (let i = 0; i < 4; i++) {

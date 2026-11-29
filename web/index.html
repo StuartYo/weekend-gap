@@ -6,6 +6,7 @@
   <title>Weekend Gap · markets on the first stock print after the weekend</title>
   <meta name="description" content="Coinbase tokenized-stock NAV feeds on Base go silent every weekend. Weekend Gap lets you take a side on their first print, settled by the feed itself." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23191c1f'/%3E%3Cpath d='M7 20h7l4-8h7' stroke='%23ec7e00' stroke-width='3' fill='none' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/styles.css" />
 </head>
 <body>
   <header class="top">
@@ -29,14 +30,14 @@
         <h2>This weekend</h2>
         <span class="muted small" id="close-note"></span>
       </div>
-      <table class="mtable">
+      <div class="mwrap"><table class="mtable">
         <thead><tr><th>Stock</th><th class="num">Fri close</th><th class="num">Pool</th><th class="split-h">Down · Flat · Up</th></tr></thead>
         <tbody id="rows"></tbody>
-      </table>
+      </table></div>
       <p class="muted small note">Pools include positions from 8 simulated demo wallets.</p>
       <div class="live">
         <div class="col-head"><h3>Live on Base mainnet</h3><span class="muted small" id="live-note">reading…</span></div>
-        <table class="mtable compact"><tbody id="live-rows"></tbody></table>
+        <div class="lwrap"><table class="mtable compact"><tbody id="live-rows"></tbody></table></div>
       </div>
     </section>
 

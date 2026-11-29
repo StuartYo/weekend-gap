@@ -1,11 +1,5 @@
 import { createPublicClient, createWalletClient, http, formatUnits, parseUnits, maxUint256, decodeEventLog } from 'viem';
 import { base } from 'viem/chains';
-import '@fontsource/schibsted-grotesk/400.css';
-import '@fontsource/schibsted-grotesk/600.css';
-import '@fontsource/schibsted-grotesk/700.css';
-import '@fontsource/ibm-plex-mono/400.css';
-import '@fontsource/ibm-plex-mono/500.css';
-import './styles.css';
 import dep from './data/deployment.json';
 import abi from './data/abi.json';
 import weekend from './data/weekend.json';
@@ -146,7 +140,7 @@ function renderTrade() {
         ${[10, 25, 100].map((v) => `<button type="button" class="chipbtn" data-amt="${v}">${v}</button>`).join('')}
         <span class="bal">Balance <span class="mono">${usd(S.balance)}</span> tUSD · <button type="button" class="linkbtn" id="faucet">get test tUSD</button></span>
       </div>
-      <button type="button" class="primary" id="take" aria-disabled="${S.side === null || !open}">${open ? label : 'Positions are closed'}</button>
+      <button type="button" class="primary" id="take" aria-disabled="${!open}">${open ? label : 'Positions are closed'}</button>
       <div class="field-err" id="amt-err">${S.err}</div>`;
   } else {
     const k = SIDE_KEY[m.outcome];
@@ -341,6 +335,9 @@ async function loadLive() {
 }
 
 (async () => {
+  // Static first paint from the real Friday prints, so chain reads fill in without moving the layout.
+  $('rows').innerHTML = weekend.markets.map((m) => `<tr><td class="tk">${m.ticker}</td><td class="num">${px(m.ref.answer)}</td><td class="num muted">…</td><td></td></tr>`).join('');
+  $('live-rows').innerHTML = weekend.live.map((l) => `<tr><td class="tk">${l.ticker}</td><td class="num muted">…</td><td></td></tr>`).join('');
   try { await syncClock(); await load(); render(); }
   catch (e) { $('trade').innerHTML = `<div class="q">Can't reach the local chain</div><p>${plain(e)}</p>`; }
   loadLive();
