@@ -24,15 +24,22 @@ const wallets = await hre.viem.getWalletClients();
 const pub = await hre.viem.getPublicClient();
 const [relayer, user] = wallets;
 const token = await hre.viem.deployContract('TestUSD');
-const market = await hre.viem.deployContract('GapMarket', [token.address]);
 
+// Put a replay feed's code at each real Base mainnet proxy address, so the market below is built with
+// exactly the eight addresses it would use on mainnet. The relayer copies real mainnet rounds into them.
+const TICKERS = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'COIN'];
+const byTicker = Object.fromEntries(weekend.markets.map((m) => [m.ticker, m]));
 const feeds = {};
-for (const [i, m] of weekend.markets.entries()) {
-  const feed = await hre.viem.deployContract('ReplayFeed', [`Coinbase ${m.ticker}`, m.feed]);
+for (const [i, tk] of TICKERS.entries()) {
+  const m = byTicker[tk];
+  const tmp = await hre.viem.deployContract('ReplayFeed', [m.feed]);
+  await hre.network.provider.send('hardhat_setCode', [m.feed, await pub.getCode({ address: tmp.address })]);
+  const feed = await hre.viem.getContractAt('ReplayFeed', m.feed);
   await feed.write.push([BigInt(m.ref.roundId), BigInt(m.ref.answer), BigInt(m.ref.updatedAt), BigInt(m.ref.updatedAt)]);
-  await market.write.createMarket([feed.address, m.ticker, BigInt(CLOSE), BAND_BPS]);
-  feeds[m.ticker] = { id: i, replay: feed.address, mainnet: m.feed };
+  feeds[tk] = { id: i, index: i, replay: m.feed, mainnet: m.feed };
 }
+const market = await hre.viem.deployContract('GapMarket', [token.address, TICKERS.map((tk) => byTicker[tk].feed)]);
+for (const i of TICKERS.keys()) await market.write.createMarket([i, BigInt(CLOSE), BAND_BPS]);
 
 const approved = new Set();
 for (const [ticker, rows] of Object.entries(SEED)) {

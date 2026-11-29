@@ -1,7 +1,6 @@
 {
   "source": "Chainlink NAV feeds (Coinbase tokenized stocks), Base mainnet, read via https://mainnet.base.org",
   "fetchedAt": "2026-11-29T18:34:37.292Z",
-  "friday": "2026-11-21",
   "lock": 1795348800,
   "markets": [
     {
@@ -190,5 +189,6 @@
         "updatedAt": 1795802648
       }
     }
-  ]
+  ],
+  "weekend": "Fri 2026-11-20 last print -> first print after the weekend (Mon 2026-11-23 01:00 UTC)"
 }

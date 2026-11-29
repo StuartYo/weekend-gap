@@ -12,6 +12,9 @@ const pub = createPublicClient({ chain: local, transport: http(dep.rpc) });
 const wallet = createWalletClient({ chain: local, transport: http(dep.rpc) });
 const mainnet = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
 const tickers = Object.keys(dep.feeds);
+const TICKERS = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'COIN']; // GapMarket.tickerAt order
+const WHITELIST = new Set(Object.values(dep.feeds).map((f) => f.replay.toLowerCase()));
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wake = Object.fromEntries(weekend.markets.map((m) => [m.ticker, m.settle]));
 
 const S = {
@@ -22,6 +25,7 @@ const S = {
 const $ = (id) => document.getElementById(id);
 const usd = (v, d = 2) => Number(formatUnits(v, 6)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const px = (a) => '$' + (Number(a) / 1e8).toFixed(2);
+const movePct = (m) => { const v = (Number(m.settleAnswer) / Number(m.refAnswer) - 1) * 100; return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2) + '%'; };
 const pct = (bps) => (Number(bps) >= 0 ? '+' : '−') + (Math.abs(Number(bps)) / 100).toFixed(2) + '%';
 const short = (a) => a.slice(0, 6) + '…' + a.slice(-4);
 const roundLabel = (rid) => { const r = BigInt(rid); return `phase ${r >> 64n} · #${(r & ((1n << 64n) - 1n)).toString()}`; };
@@ -63,7 +67,15 @@ async function load() {
     read(dep.token, 'TestUSD', 'balanceOf', [dep.user]),
     read(dep.token, 'TestUSD', 'allowance', [dep.user, dep.market]),
   ]);
-  S.markets = ms; ids.forEach((i) => { S.stakes[i] = st[i]; S.claimable[i] = cl[i]; });
+  // Only markets on the eight fixed feeds; the ticker comes from our own table, never from chain strings.
+  S.markets = []; S.ids = [];
+  ids.forEach((i) => {
+    const m = ms[i];
+    if (!WHITELIST.has(m.feed.toLowerCase()) || m.feedIndex >= TICKERS.length) return;
+    const k = S.markets.length;
+    S.markets.push({ ...m, ticker: TICKERS[m.feedIndex] }); S.ids.push(i);
+    S.stakes[k] = st[i]; S.claimable[k] = cl[i];
+  });
   S.balance = bal; S.allowance = allw;
   if (S.sel >= n) S.sel = 0;
 }
@@ -84,7 +96,7 @@ function plain(e) {
 /* ---------- render ---------- */
 function total(m) { return m.pool[0] + m.pool[1] + m.pool[2]; }
 function status(m) {
-  if (m.state === 1) return `<span class="res ${SIDE_KEY[m.outcome]}">${SIDES[m.outcome]} ${pct(m.moveBps)}</span>`;
+  if (m.state === 1) return `<span class="res ${SIDE_KEY[m.outcome]}">${SIDES[m.outcome]} ${movePct(m)}</span>`;
   if (m.state === 2) return '<span class="res VOID">Refunded</span>';
   return null;
 }
@@ -141,16 +153,16 @@ function renderTrade() {
         <span class="bal">Balance <span class="mono">${usd(S.balance)}</span> tUSD · <button type="button" class="linkbtn" id="faucet">get test tUSD</button></span>
       </div>
       <button type="button" class="primary" id="take" aria-disabled="${!open}">${open ? label : 'Positions are closed'}</button>
-      <div class="field-err" id="amt-err">${S.err}</div>`;
+      <div class="field-err" id="amt-err">${esc(S.err)}</div>`;
   } else {
     const k = SIDE_KEY[m.outcome];
     const won = m.state === 1 ? st[m.outcome] : 0n;
     const claim = S.claimable[i] || 0n;
-    const verdict = m.state === 1 ? `${SIDES[m.outcome]} wins. ${m.ticker} woke up ${pct(m.moveBps)} from Friday.` : `Refunded. ${m.settleRoundId ? `${m.ticker} woke up ${pct(m.moveBps)}, but nobody had taken ${SIDES[m.outcome]}.` : ''}`;
+    const verdict = m.state === 1 ? `${SIDES[m.outcome]} wins. ${m.ticker} woke up ${movePct(m)} from Friday evening.` : `Refunded. ${m.settleRoundId ? `${m.ticker} woke up ${movePct(m)}, but nobody had taken ${SIDES[m.outcome]}.` : ''}`;
     body = `
       <div class="outcome">
         <div class="ocard"><div class="k">Friday's last print</div><div class="v">${px(m.refAnswer)}</div><div class="t">${fmtTime(m.refUpdatedAt)}</div></div>
-        <div class="arrow ${m.state === 1 ? k : 'VOID'}">${m.settleRoundId ? pct(m.moveBps) : '—'}</div>
+        <div class="arrow ${m.state === 1 ? k : 'VOID'}">${m.settleRoundId ? movePct(m) : '—'}</div>
         <div class="ocard"><div class="k">First print after the weekend</div><div class="v">${m.settleRoundId ? px(m.settleAnswer) : '—'}</div><div class="t">${m.settleRoundId ? fmtTime(m.settleUpdatedAt) : ''}</div></div>
       </div>
       <div class="verdict">${verdict}</div>
@@ -178,15 +190,15 @@ function renderProof() {
   const m = S.markets[S.sel]; if (!m) return;
   const f = dep.feeds[m.ticker];
   const settleBlock = m.settleRoundId
-    ? `<dt>Settled with</dt><dd>${roundLabel(m.settleRoundId)}<br><span class="mono">${px(m.settleAnswer)}</span> · ${fmtTime(m.settleUpdatedAt)}</dd><dt>Move</dt><dd class="mono">${pct(m.moveBps)} → ${STATE[m.state] === 'VOID' ? 'refund' : SIDES[m.outcome]}</dd>`
+    ? `<dt>Settled with</dt><dd>${roundLabel(m.settleRoundId)}<br><span class="mono">${px(m.settleAnswer)}</span> · ${fmtTime(m.settleUpdatedAt)}</dd><dt>Move</dt><dd class="mono">${movePct(m)} (${m.moveBps} bps) → ${STATE[m.state] === 'VOID' ? 'refund' : SIDES[m.outcome]}</dd>`
     : `<dt>Settles with</dt><dd>first round printed at or after ${fmtTime(dep.closeTime)}</dd>`;
-  const ev = S.log.filter((l) => (l.ev.eventName === 'RoundMirrored' ? l.addr === f.replay.toLowerCase() : Number(l.ev.args?.id) === S.sel)).slice(0, 6);
+  const ev = S.log.filter((l) => (l.ev.eventName === 'RoundMirrored' ? l.addr === f.replay.toLowerCase() : Number(l.ev.args?.id) === S.ids[S.sel])).slice(0, 6);
   const line = (l) => {
     const a = l.ev.args; const who = l.by.toLowerCase() === dep.relayer.toLowerCase() ? 'relayer' : 'you';
     const txt = {
       PositionTaken: () => `You took ${SIDES[a.side]} · ${usd(a.amount, 0)} tUSD`,
-      Settled: () => `Settled ${SIDES[a.outcome]} (${pct(a.moveBps)}) by ${who}`,
-      Voided: () => `Refund: ${a.reason}`,
+      Settled: () => `Settled ${SIDES[a.outcome]} (${a.moveBps} bps) by ${who}`,
+      Voided: () => `Refund: ${esc(a.reason)}`,
       Claimed: () => `Claimed ${usd(a.amount)} tUSD`,
       RoundMirrored: () => `Mirrored ${roundLabel(a.roundId)} · ${px(a.answer)}`,
       MarketCreated: () => 'Market created',
@@ -197,12 +209,12 @@ function renderProof() {
     <h2>How it settles</h2>
     <ol class="rules">
       <li>Opens only after the feed has been silent for 6 h.</li>
-      <li>Settles on the first feed round printed after close. The round before it must be Friday's.</li>
+      <li>Settles on the first feed round printed after close. The round before it must be Friday evening's.</li>
       <li>Early print, no winners, or no print in 3 days: full refunds.</li>
     </ol>
     <dl class="kv">
       <dt>Feed</dt><dd>Coinbase ${m.ticker} on Base mainnet<br><a href="https://basescan.org/address/${f.mainnet}" target="_blank" rel="noopener" class="mono">${short(f.mainnet)}</a></dd>
-      <dt>Replayed by</dt><dd><span class="mono">${short(f.replay)}</span> (same round ids, values, times)</dd>
+      <dt>This demo</dt><dd>Local chain: replay code at the same address. A relayer copies the real mainnet rounds (same ids, values, times); each can be checked on Basescan.</dd>
       <dt>Reference</dt><dd>${roundLabel(m.refRoundId)}<br><span class="mono">${px(m.refAnswer)}</span> · ${fmtTime(m.refUpdatedAt)}</dd>
       ${settleBlock}
     </dl>
@@ -214,7 +226,7 @@ function renderLive() {
   if (!S.live.length) return;
   const now = Date.now() / 1000;
   $('live-rows').innerHTML = S.live.map((l) => `<tr><td class="tk">${l.ticker}</td><td class="num">${px(l.answer)}</td><td class="muted small">${now - l.updatedAt > 6 * 3600 ? `silent ${dur(now - l.updatedAt)}` : 'printing'}</td></tr>`).join('');
-  $('live-note').textContent = 'read just now';
+  $('live-note').textContent = 'read ' + fmtTime(Date.now() / 1000);
 }
 function render() { renderRows(); renderTrade(); renderProof(); }
 
@@ -236,7 +248,7 @@ async function take() {
   await busy('Approving tUSD for GapMarket (one time)…', async (step) => {
     if (S.allowance < amt) await send(dep.token, 'TestUSD', 'approve', [dep.market, maxUint256]);
     step(`Sending your ${SIDES[S.side]} position on ${m.ticker}…`);
-    await send(dep.market, 'GapMarket', 'take', [BigInt(S.sel), S.side, amt]);
+    await send(dep.market, 'GapMarket', 'take', [BigInt(S.ids[S.sel]), S.side, amt]);
     toast(`Done: ${SIDES[S.side]} on ${m.ticker} for ${usd(amt, 0)} tUSD`);
     S.side = null;
   });
@@ -269,16 +281,16 @@ async function skip() {
       n += 1; if (m.state !== 0) continue;
       step(`Settling ${m.ticker} from its feed rounds (${n}/${S.markets.length})…`);
       const r = await findFirstAtOrAfter(dep.feeds[m.ticker].replay, dep.closeTime);
-      if (r) await send(dep.market, 'GapMarket', 'settle', [BigInt(i), r]);
+      if (r) await send(dep.market, 'GapMarket', 'settle', [BigInt(S.ids[i]), r]);
     }
     await syncClock();
-    toast('Feeds woke up. Every market settled itself from the first print.');
+    toast('Feeds woke up. Each market settled from its first round after close.');
   });
 }
 async function claim() {
   const m = S.markets[S.sel];
   await busy(`Claiming your ${m.ticker} payout…`, async () => {
-    await send(dep.market, 'GapMarket', 'claim', [BigInt(S.sel)]);
+    await send(dep.market, 'GapMarket', 'claim', [BigInt(S.ids[S.sel])]);
     toast('Payout sent to your demo wallet');
   });
 }
@@ -339,7 +351,7 @@ async function loadLive() {
   $('rows').innerHTML = weekend.markets.map((m) => `<tr><td class="tk">${m.ticker}</td><td class="num">${px(m.ref.answer)}</td><td class="num muted">…</td><td></td></tr>`).join('');
   $('live-rows').innerHTML = weekend.live.map((l) => `<tr><td class="tk">${l.ticker}</td><td class="num muted">…</td><td></td></tr>`).join('');
   try { await syncClock(); await load(); render(); }
-  catch (e) { $('trade').innerHTML = `<div class="q">Can't reach the local chain</div><p>${plain(e)}</p>`; }
+  catch (e) { $('trade').innerHTML = `<div class="q">Can't reach the local chain</div><p>${esc(plain(e))}</p>`; }
   loadLive();
   setInterval(renderClock, 1000);
 })();

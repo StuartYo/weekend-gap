@@ -4,13 +4,14 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "hardhat test",
+    "test": "hardhat test test/GapMarket.test.js",
     "demo": "node scripts/demo.mjs",
-    "fetch-rounds": "node scripts/fetch-rounds.mjs"
+    "fetch-rounds": "node scripts/fetch-rounds.mjs",
+    "test:fork": "hardhat test test/fork/GapMarket.fork.test.js"
   },
   "keywords": [],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "type": "module",
   "private": "true",
   "devDependencies": {

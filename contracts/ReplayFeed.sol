@@ -12,17 +12,18 @@ contract ReplayFeed is IAggregatorV3 {
 
     address public immutable relayer;
     address public immutable source;
-    string public override description;
     uint80 public latestId;
     mapping(uint80 => Round) private rounds;
 
     event RoundMirrored(uint80 indexed roundId, int256 answer, uint256 updatedAt);
 
-    constructor(string memory description_, address source_) {
+    constructor(address source_) {
         relayer = msg.sender;
         source = source_;
-        description = description_;
     }
+
+    /// @dev No storage, so the runtime code can be placed at another address on a local chain.
+    function description() external pure override returns (string memory) { return "Replay of a Coinbase tokenized-stock NAV feed"; }
 
     function decimals() external pure override returns (uint8) { return 8; }
 
