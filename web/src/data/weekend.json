@@ -1,0 +1,194 @@
+{
+  "source": "Chainlink NAV feeds (Coinbase tokenized stocks), Base mainnet, read via https://mainnet.base.org",
+  "fetchedAt": "2026-11-29T18:34:37.292Z",
+  "friday": "2026-11-21",
+  "lock": 1795348800,
+  "markets": [
+    {
+      "ticker": "NVDA",
+      "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+      "ref": {
+        "roundId": "36893488147419104856",
+        "answer": "12982480034",
+        "updatedAt": 1795218160
+      },
+      "settle": {
+        "roundId": "36893488147419104857",
+        "answer": "13345746842",
+        "updatedAt": 1795395641
+      }
+    },
+    {
+      "ticker": "AAPL",
+      "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+      "ref": {
+        "roundId": "36893488147419103834",
+        "answer": "34529769685",
+        "updatedAt": 1795216322
+      },
+      "settle": {
+        "roundId": "36893488147419103835",
+        "answer": "34784253997",
+        "updatedAt": 1795395634
+      }
+    },
+    {
+      "ticker": "TSLA",
+      "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+      "ref": {
+        "roundId": "36893488147419104789",
+        "answer": "35045000000",
+        "updatedAt": 1795214629
+      },
+      "settle": {
+        "roundId": "36893488147419104790",
+        "answer": "35837923693",
+        "updatedAt": 1795395621
+      }
+    },
+    {
+      "ticker": "MSFT",
+      "feed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c",
+      "ref": {
+        "roundId": "36893488147419104059",
+        "answer": "48919900000",
+        "updatedAt": 1795219871
+      },
+      "settle": {
+        "roundId": "36893488147419104060",
+        "answer": "49433657853",
+        "updatedAt": 1795395640
+      }
+    },
+    {
+      "ticker": "AMZN",
+      "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
+      "ref": {
+        "roundId": "36893488147419104175",
+        "answer": "25087900000",
+        "updatedAt": 1795220637
+      },
+      "settle": {
+        "roundId": "36893488147419104176",
+        "answer": "25409392845",
+        "updatedAt": 1795395627
+      }
+    },
+    {
+      "ticker": "GOOGL",
+      "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+      "ref": {
+        "roundId": "36893488147419104148",
+        "answer": "26971567647",
+        "updatedAt": 1795210939
+      },
+      "settle": {
+        "roundId": "36893488147419104149",
+        "answer": "27618902602",
+        "updatedAt": 1795395623
+      }
+    },
+    {
+      "ticker": "META",
+      "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
+      "ref": {
+        "roundId": "36893488147419104702",
+        "answer": "56717792022",
+        "updatedAt": 1795209317
+      },
+      "settle": {
+        "roundId": "36893488147419104703",
+        "answer": "57548786708",
+        "updatedAt": 1795395622
+      }
+    },
+    {
+      "ticker": "COIN",
+      "feed": "0x408e44f504A7371a345F03a73dDC96A4b48e8aa7",
+      "ref": {
+        "roundId": "36893488147419106621",
+        "answer": "10200000000",
+        "updatedAt": 1795218653
+      },
+      "settle": {
+        "roundId": "36893488147419106622",
+        "answer": "10725736670",
+        "updatedAt": 1795395623
+      }
+    }
+  ],
+  "live": [
+    {
+      "ticker": "NVDA",
+      "feed": "0x04689a41629776563E6822F76f2e57D148d28513",
+      "latest": {
+        "roundId": "36893488147419105210",
+        "answer": "14961143864",
+        "updatedAt": 1795804516
+      }
+    },
+    {
+      "ticker": "AAPL",
+      "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988",
+      "latest": {
+        "roundId": "36893488147419103879",
+        "answer": "35832871417",
+        "updatedAt": 1795792669
+      }
+    },
+    {
+      "ticker": "TSLA",
+      "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4",
+      "latest": {
+        "roundId": "36893488147419104949",
+        "answer": "39877700000",
+        "updatedAt": 1795804868
+      }
+    },
+    {
+      "ticker": "MSFT",
+      "feed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c",
+      "latest": {
+        "roundId": "36893488147419104133",
+        "answer": "49490000000",
+        "updatedAt": 1795807660
+      }
+    },
+    {
+      "ticker": "AMZN",
+      "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295",
+      "latest": {
+        "roundId": "36893488147419104263",
+        "answer": "25445400000",
+        "updatedAt": 1795795451
+      }
+    },
+    {
+      "ticker": "GOOGL",
+      "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2",
+      "latest": {
+        "roundId": "36893488147419104260",
+        "answer": "27602905646",
+        "updatedAt": 1795802575
+      }
+    },
+    {
+      "ticker": "META",
+      "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D",
+      "latest": {
+        "roundId": "36893488147419104821",
+        "answer": "62881725610",
+        "updatedAt": 1795798992
+      }
+    },
+    {
+      "ticker": "COIN",
+      "feed": "0x408e44f504A7371a345F03a73dDC96A4b48e8aa7",
+      "latest": {
+        "roundId": "36893488147419106876",
+        "answer": "10766499999",
+        "updatedAt": 1795802648
+      }
+    }
+  ]
+}
