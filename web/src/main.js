@@ -88,6 +88,7 @@ function plain(e) {
   const m = String(e?.shortMessage || e?.message || e);
   if (m.includes('fetch') || m.includes('HTTP request failed')) return 'The local chain is not reachable. Start it with "npm run demo", then reload.';
   const r = m.match(/reverted with reason string '([^']+)'/) || m.match(/reason:\s*(.+)/);
+  if (r && r[1].includes('still open')) return 'Blocked by the contract: positions are still open, nobody can settle before close.';
   if (r) return r[1].replace('GapMarket: ', '').replace(/^./, (c) => c.toUpperCase());
   if (m.includes('tUSD: balance')) return 'Not enough tUSD. Use the faucet to get 1,000 test tUSD.';
   return m.split('\n')[0];
@@ -218,6 +219,7 @@ function renderProof() {
       <dt>Reference</dt><dd>${roundLabel(m.refRoundId)}<br><span class="mono">${px(m.refAnswer)}</span> · ${fmtTime(m.refUpdatedAt)}</dd>
       ${settleBlock}
     </dl>
+    ${m.state === 0 ? '<button type="button" class="btn-quiet" id="early">Try to settle now</button>' : ''}
     <h3>Onchain activity</h3>
     <ul class="log">${ev.map(line).join('') || '<li class="empty">No transactions in this session yet.</li>'}</ul>`;
 }
@@ -287,6 +289,13 @@ async function skip() {
     toast('Feeds woke up. Each market settled from its first round after close.');
   });
 }
+async function trySettleEarly() {
+  const m = S.markets[S.sel];
+  await busy(`Asking the contract to settle ${m.ticker} now…`, async () => {
+    const [rid] = await read(dep.feeds[m.ticker].replay, 'ReplayFeed', 'latestRoundData');
+    await send(dep.market, 'GapMarket', 'settle', [BigInt(S.ids[S.sel]), rid]);
+  });
+}
 async function claim() {
   const m = S.markets[S.sel];
   await busy(`Claiming your ${m.ticker} payout…`, async () => {
@@ -319,6 +328,7 @@ document.addEventListener('click', (e) => {
   else if (id === 'next') { S.sel = (S.sel + 1) % S.markets.length; render(); }
   else if (id === 'faucet') faucet();
   else if (id === 'skip') skip();
+  else if (id === 'early') trySettleEarly();
   else if (id === 'reset') reset();
 });
 document.addEventListener('keydown', (e) => {
