@@ -228,7 +228,12 @@ function renderLive() {
   if (!S.live.length) return;
   const now = Date.now() / 1000;
   $('live-rows').innerHTML = S.live.map((l) => `<tr><td class="tk">${l.ticker}</td><td class="num">${px(l.answer)}</td><td class="muted small">${now - l.updatedAt > 6 * 3600 ? `silent ${dur(now - l.updatedAt)}` : 'printing'}</td></tr>`).join('');
-  $('live-note').textContent = 'read ' + fmtTime(Date.now() / 1000);
+  $('live-note').textContent = 'live on Base mainnet · read ' + fmtTime(Date.now() / 1000);
+  // Say which day the live feeds were read, so a weekday read (all printing) is not mistaken for the frozen weekend in the replay above.
+  const day = new Date().toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
+  const weekend = day === 'Sat' || day === 'Sun';
+  const quiet = S.live.filter((l) => now - l.updatedAt > 6 * 3600).length;
+  $('live-title').textContent = `${weekend ? 'This weekend' : 'Today'} (${day})${quiet === 0 ? ': feeds printing' : quiet === S.live.length ? ': feeds silent' : ''}`;
 }
 function render() { renderRows(); renderTrade(); renderProof(); }
 
@@ -238,7 +243,10 @@ async function busy(text, fn) {
   if (S.busy) return;
   S.busy = text; S.err = ''; renderTrade();
   try { await fn((t) => { S.busy = t; renderTrade(); }); }
-  catch (e) { S.err = plain(e); toast(S.err, true); }
+  catch (e) {
+    // One place per error: under the amount field when the trade form is on screen, otherwise a toast.
+    S.err = plain(e); if (!$('amt-err')) toast(S.err, true);
+  }
   finally { S.busy = ''; await load().catch(() => {}); render(); }
 }
 async function take() {
