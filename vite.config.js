@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Dev-only endpoint: POST /__demo/reset rewinds the local chain to the post-deploy snapshot.
 // The server keeps the current snapshot id, so every browser tab can reset.
@@ -24,4 +25,13 @@ function demoReset() {
   };
 }
 
-export default { root: 'web', plugins: [demoReset()], server: { host: '127.0.0.1', port: 5173 }, build: { outDir: '../dist', emptyOutDir: true } };
+// `vite build --mode live` builds the public Base Sepolia page (GitHub Pages subpath, so relative asset paths).
+// `@deployment` points at the local Hardhat deployment or at the tracked Base Sepolia addresses.
+export default ({ mode }) => {
+  const live = mode === 'live';
+  const deployment = fileURLToPath(new URL(live ? './web/src/data/sepolia.json' : './web/src/data/deployment.json', import.meta.url));
+  return {
+    root: 'web', base: live ? './' : '/', plugins: live ? [] : [demoReset()], resolve: { alias: { '@deployment': deployment } },
+    server: { host: '127.0.0.1', port: 5173 }, build: { outDir: '../dist', emptyOutDir: true },
+  };
+};

@@ -6,4 +6,3 @@ dist/
 *.log
 sepolia-deployment.json
 web/src/data/deployment.json
-web/src/data/abi.json

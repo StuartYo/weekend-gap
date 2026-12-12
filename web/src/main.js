@@ -1,15 +1,25 @@
-import { createPublicClient, createWalletClient, http, formatUnits, parseUnits, maxUint256, decodeEventLog } from 'viem';
-import { base } from 'viem/chains';
-import dep from './data/deployment.json';
+import { createPublicClient, createWalletClient, http, custom, formatUnits, parseUnits, maxUint256, decodeEventLog } from 'viem';
+import { base, baseSepolia } from 'viem/chains';
+import { Attribution } from 'ox/erc8021';
+import dep from '@deployment'; // local: data/deployment.json, live: data/sepolia.json (see vite.config.js)
 import abi from './data/abi.json';
 import weekend from './data/weekend.json';
+
+// Live = public Base Sepolia page (vite build --mode live): real time, injected wallet, no dev chain controls.
+const LIVE = import.meta.env.MODE === 'live';
+const SEPOLIA_RPC = 'https://sepolia.base.org';
+const SCAN = 'https://sepolia.basescan.org';
+const BUILDER_SUFFIX = Attribution.toDataSuffix({ codes: ['bc_qff3sfrq'] });
+const ZERO = /^0x0{40}$/i;
+const DEPLOYED = !LIVE || !(ZERO.test(dep.market || '') || ZERO.test(dep.token || ''));
 
 const SIDES = ['Down', 'Flat', 'Up'];
 const SIDE_KEY = ['DOWN', 'FLAT', 'UP'];
 const STATE = ['OPEN', 'SETTLED', 'VOID'];
 const local = { id: dep.chainId, name: 'Local replay of Base', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [dep.rpc] } } };
-const pub = createPublicClient({ chain: local, transport: http(dep.rpc) });
-const wallet = createWalletClient({ chain: local, transport: http(dep.rpc) });
+const chain = LIVE ? baseSepolia : local;
+const pub = createPublicClient({ chain, transport: http(LIVE ? SEPOLIA_RPC : dep.rpc) });
+let wallet = LIVE ? null : createWalletClient({ chain: local, transport: http(dep.rpc) });
 const mainnet = createPublicClient({ chain: base, transport: http('https://mainnet.base.org') });
 const tickers = Object.keys(dep.feeds);
 const TICKERS = ['NVDA', 'AAPL', 'TSLA', 'MSFT', 'AMZN', 'GOOGL', 'META', 'COIN']; // GapMarket.tickerAt order
@@ -21,7 +31,11 @@ const S = {
   markets: [], stakes: {}, claimable: {}, balance: 0n, allowance: 0n,
   sel: Number(localStorage.getItem('wg.sel') ?? 0), side: null, amount: '25',
   offset: 0, log: [], busy: '', err: '', live: [],
+  account: LIVE ? null : dep.user, feedTs: {},
 };
+const closeOf = (m) => Number(m.closeTime);
+const txLink = (hash) => (LIVE ? `<a href="${SCAN}/tx/${hash}" target="_blank" rel="noopener">${hash.slice(0, 8)}</a>` : hash.slice(0, 8));
+const addrLink = (a) => `<a href="${SCAN}/address/${a}" target="_blank" rel="noopener" class="mono">${short(a)}</a>`;
 const $ = (id) => document.getElementById(id);
 const usd = (v, d = 2) => Number(formatUnits(v, 6)).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const px = (a) => '$' + (Number(a) / 1e8).toFixed(2);
@@ -39,8 +53,9 @@ const dur = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 36
 const chainNow = () => Date.now() / 1000 + S.offset;
 const rpc = (method, params = []) => pub.request({ method, params });
 const read = (address, contract, functionName, args = []) => pub.readContract({ address, abi: abi[contract], functionName, args });
-async function send(address, contract, functionName, args, account = dep.user) {
-  const hash = await wallet.writeContract({ address, abi: abi[contract], functionName, args, account, chain: local });
+async function send(address, contract, functionName, args, account = S.account) {
+  if (LIVE) { if (!wallet || !account) throw new Error('Connect a wallet first.'); await switchChain(); }
+  const hash = await wallet.writeContract({ address, abi: abi[contract], functionName, args, account, chain });
   const rcpt = await pub.waitForTransactionReceipt({ hash });
   if (rcpt.status !== 'success') throw new Error('Transaction reverted');
   for (const lg of rcpt.logs) {
@@ -51,22 +66,61 @@ async function send(address, contract, functionName, args, account = dep.user) {
   return rcpt;
 }
 
+/* ---------- live wallet (Base Sepolia, injected provider) ---------- */
+async function switchChain() {
+  const eth = window.ethereum;
+  if (Number(await eth.request({ method: 'eth_chainId' })) === baseSepolia.id) return;
+  const chainId = '0x' + baseSepolia.id.toString(16);
+  try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId }] }); }
+  catch (e) {
+    if (e?.code !== 4902 && !String(e?.message).includes('Unrecognized')) throw e;
+    await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId, chainName: 'Base Sepolia', nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, rpcUrls: [SEPOLIA_RPC], blockExplorerUrls: [SCAN] }] });
+  }
+}
+function useAccount(a) {
+  S.account = a || null;
+  wallet = a ? createWalletClient({ account: a, chain: baseSepolia, transport: custom(window.ethereum), dataSuffix: BUILDER_SUFFIX }) : null;
+  renderWallet();
+}
+async function connect() {
+  if (!window.ethereum) { toast('No browser wallet found. Install Coinbase Wallet or MetaMask, then reload.', true); return false; }
+  try {
+    const [a] = await window.ethereum.request({ method: 'eth_requestAccounts' });
+    await switchChain(); useAccount(a);
+    await load().catch(() => {}); render(); return true;
+  } catch (e) { toast(plain(e), true); return false; }
+}
+function renderWallet() {
+  if (!LIVE) return;
+  $('wallet').innerHTML = S.account
+    ? `<a class="btn-quiet" href="${SCAN}/address/${S.account}" target="_blank" rel="noopener">${short(S.account)}</a>`
+    : '<button class="btn-quiet" id="connect" type="button">Connect wallet</button>';
+}
+// Live writes need a connected wallet; connect first, then run the action.
+const needWallet = (fn) => async () => { if (LIVE && !S.account && !(await connect())) return; return fn(); };
+
 async function syncClock() {
+  if (LIVE) { S.offset = 0; return; } // real wall-clock time
   await rpc('evm_mine');
   const b = await pub.getBlock();
   S.offset = Number(b.timestamp) - Date.now() / 1000;
 }
 
 async function load() {
+  if (!DEPLOYED) return;
   const n = Number(await read(dep.market, 'GapMarket', 'marketCount'));
   const ids = [...Array(n).keys()];
-  const [ms, st, cl, bal, allw] = await Promise.all([
+  const me = S.account; const none = () => Promise.resolve(null);
+  const [ms, st, cl, bal, allw, fts] = await Promise.all([
     Promise.all(ids.map((i) => read(dep.market, 'GapMarket', 'getMarket', [BigInt(i)]))),
-    Promise.all(ids.map((i) => read(dep.market, 'GapMarket', 'stakesOf', [BigInt(i), dep.user]))),
-    Promise.all(ids.map((i) => read(dep.market, 'GapMarket', 'claimable', [BigInt(i), dep.user]))),
-    read(dep.token, 'TestUSD', 'balanceOf', [dep.user]),
-    read(dep.token, 'TestUSD', 'allowance', [dep.user, dep.market]),
+    Promise.all(ids.map((i) => (me ? read(dep.market, 'GapMarket', 'stakesOf', [BigInt(i), me]) : none()))),
+    Promise.all(ids.map((i) => (me ? read(dep.market, 'GapMarket', 'claimable', [BigInt(i), me]) : none()))),
+    me ? read(dep.token, 'TestUSD', 'balanceOf', [me]) : 0n,
+    me ? read(dep.token, 'TestUSD', 'allowance', [me, dep.market]) : 0n,
+    // Live: when each replay feed last printed, to show whether the feeds are frozen right now.
+    LIVE ? Promise.all(tickers.map((tk) => read(dep.feeds[tk].replay, 'ReplayFeed', 'latestRoundData').then((r) => [tk, Number(r[3])]).catch(() => [tk, 0]))) : [],
   ]);
+  S.feedTs = Object.fromEntries(fts);
   // Only markets on the eight fixed feeds; the ticker comes from our own table, never from chain strings.
   S.markets = []; S.ids = [];
   ids.forEach((i) => {
@@ -86,7 +140,7 @@ function toast(msg, err = false) {
 }
 function plain(e) {
   const m = String(e?.shortMessage || e?.message || e);
-  if (m.includes('fetch') || m.includes('HTTP request failed')) return 'The local chain is not reachable. Start it with "npm run demo", then reload.';
+  if (m.includes('fetch') || m.includes('HTTP request failed')) return LIVE ? 'Base Sepolia is not reachable right now. Try again in a minute.' : 'The local chain is not reachable. Start it with "npm run demo", then reload.';
   const r = m.match(/reverted with reason string '([^']+)'/) || m.match(/reason:\s*(.+)/);
   if (r && r[1].includes('still open')) return 'Blocked by the contract: positions are still open, nobody can settle before close.';
   if (r) return r[1].replace('GapMarket: ', '').replace(/^./, (c) => c.toUpperCase());
@@ -109,20 +163,32 @@ function renderRows() {
       <td class="tk">${m.ticker}</td><td class="num">${px(m.refAnswer)}</td><td class="num">${usd(t, 0)}</td>
       <td>${st || `<div class="split" title="Down ${w(0).toFixed(0)}% · Flat ${w(1).toFixed(0)}% · Up ${w(2).toFixed(0)}%"><i class="d" style="width:${w(0)}%"></i><i class="f" style="width:${w(1)}%"></i><i class="u" style="width:${w(2)}%"></i></div>`}</td></tr>`;
   }).join('');
-  $('close-note').textContent = `Positions close ${fmtTime(dep.closeTime)}`;
+  const sm = S.markets[S.sel];
+  $('close-note').textContent = sm ? `Positions close ${fmtTime(closeOf(sm))}` : '';
 }
 function renderClock() {
   const now = chainNow();
-  const awake = S.markets.some((m) => m.state !== 0) || now >= Math.min(...Object.values(wake).map((w) => w.updatedAt));
-  $('clock').innerHTML = `<span>Local replay of Base</span><span class="when">${fmtTime(now)}</span>` +
-    (awake ? '<span class="chip awake">Feeds awake</span>' : '<span class="chip frozen">Feeds frozen since Friday</span>');
-  const sk = $('skip'); const settled = S.markets.length && S.markets.every((m) => m.state !== 0);
-  sk.disabled = !!settled; sk.textContent = settled ? 'All markets settled' : 'Skip to Sunday-night wake-up';
+  let awake;
+  if (LIVE) {
+    // Live: frozen when no replay feed has printed in the last 6 h (the contract's MIN_FROZEN).
+    const ts = Object.values(S.feedTs).filter(Boolean);
+    awake = ts.length ? ts.some((t) => now - t < 6 * 3600) : null;
+    $('clock').innerHTML = `<span>Base Sepolia</span><span class="when">${fmtTime(now)}</span>` +
+      (awake === null ? '' : awake ? '<span class="chip awake">Feeds printing</span>' : `<span class="chip frozen">Feeds frozen since ${fmtTime(Math.max(...ts))}</span>`);
+  } else {
+    awake = S.markets.some((m) => m.state !== 0) || now >= Math.min(...Object.values(wake).map((w) => w.updatedAt));
+    $('clock').innerHTML = `<span>Local replay of Base</span><span class="when">${fmtTime(now)}</span>` +
+      (awake ? '<span class="chip awake">Feeds awake</span>' : '<span class="chip frozen">Feeds frozen since Friday</span>');
+    const sk = $('skip'); const settled = S.markets.length && S.markets.every((m) => m.state !== 0);
+    sk.disabled = !!settled; sk.textContent = settled ? 'All markets settled' : 'Skip to Sunday-night wake-up';
+  }
   const m = S.markets[S.sel];
   const sil = document.getElementById('silence-text');
   if (m && sil && m.state === 0) {
-    const span = Math.max(1, wake[m.ticker].updatedAt - Number(m.refUpdatedAt));
-    sil.textContent = `Feed silent ${dur(now - Number(m.refUpdatedAt))}. Positions close in ${dur(dep.closeTime - now)}.`;
+    const span = Math.max(1, (LIVE ? closeOf(m) : wake[m.ticker].updatedAt) - Number(m.refUpdatedAt));
+    const left = closeOf(m) - now;
+    const last = LIVE ? Math.max(Number(m.refUpdatedAt), S.feedTs[m.ticker] || 0) : Number(m.refUpdatedAt);
+    sil.textContent = `Feed silent ${dur(now - last)}. ` + (LIVE && left <= 0 ? 'Positions are closed.' : `Positions close in ${dur(left)}.`);
     const dot = document.getElementById('silence-dot'); if (dot) dot.style.left = Math.min(100, ((now - Number(m.refUpdatedAt)) / span) * 100) + '%';
   }
 }
@@ -135,13 +201,13 @@ function renderTrade() {
   const lo = (Number(m.refAnswer) * (1 - band / 100)) / 1e8, hi = (Number(m.refAnswer) * (1 + band / 100)) / 1e8;
   const ranges = [`${band.toFixed(2)}% or more down`, `within ±${band.toFixed(2)}%`, `${band.toFixed(2)}% or more up`];
   const bounds = [`at or below $${lo.toFixed(2)}`, `$${lo.toFixed(2)} to $${hi.toFixed(2)}`, `at or above $${hi.toFixed(2)}`];
-  const open = m.state === 0 && chainNow() < dep.closeTime;
+  const open = m.state === 0 && chainNow() < closeOf(m);
   const mult = (k) => { const a = amt > 0n ? amt : parseUnits('1', 6); const p = m.pool[k] + a; return Number(t + a) / Number(p); };
   let body;
   if (m.state === 0) {
     const label = S.side === null ? 'Pick Down, Flat or Up' : `Take ${SIDES[S.side]} with ${usd(amt, 0)} tUSD`;
     body = `
-      <div class="silence"><span id="silence-text"></span><div class="timeline" aria-hidden="true"><b id="silence-dot"></b></div><span>Sun 8 pm ET</span></div>
+      <div class="silence"><span id="silence-text"></span><div class="timeline" aria-hidden="true"><b id="silence-dot"></b></div><span>${LIVE ? 'Close' : 'Sun 8 pm ET'}</span></div>
       <div class="q">Where will ${m.ticker}'s first print after the weekend land?</div>
       <div class="sides" role="group" aria-label="Side">
         ${[0, 1, 2].map((k) => `<button type="button" class="side s${k}" data-side="${k}" aria-pressed="${S.side === k}" ${open ? '' : 'disabled'}>
@@ -151,9 +217,9 @@ function renderTrade() {
       <div class="amount">
         <label for="amt">Amount</label><input id="amt" inputmode="decimal" value="${S.amount}" aria-describedby="amt-err" />
         ${[10, 25, 100].map((v) => `<button type="button" class="chipbtn" data-amt="${v}">${v}</button>`).join('')}
-        <span class="bal">Balance <span class="mono">${usd(S.balance)}</span> tUSD · <button type="button" class="linkbtn" id="faucet">get test tUSD</button></span>
+        <span class="bal">${LIVE && !S.account ? 'Connect a wallet to see your balance' : `Balance <span class="mono">${usd(S.balance)}</span> tUSD`} · <button type="button" class="linkbtn" id="faucet">get test tUSD</button></span>
       </div>
-      <button type="button" class="primary" id="take" aria-disabled="${!open}">${open ? label : 'Positions are closed'}</button>
+      <button type="button" class="primary" id="take" aria-disabled="${!open}">${!open ? 'Positions are closed' : LIVE && !S.account ? 'Connect a wallet to take a side' : label}</button>
       <div class="field-err" id="amt-err">${esc(S.err)}</div>`;
   } else {
     const k = SIDE_KEY[m.outcome];
@@ -167,7 +233,7 @@ function renderTrade() {
         <div class="ocard"><div class="k">First print after the weekend</div><div class="v">${m.settleRoundId ? px(m.settleAnswer) : '—'}</div><div class="t">${m.settleRoundId ? fmtTime(m.settleUpdatedAt) : ''}</div></div>
       </div>
       <div class="verdict">${verdict}</div>
-      ${m.state === 1 && mine > 0n ? `<p class="muted">${won > 0n ? (claim > 0n ? `Your ${SIDES[m.outcome]} position won.` : 'Your payout is in your demo wallet.') : 'Your position did not win this time.'}</p>` : ''}
+      ${m.state === 1 && mine > 0n ? `<p class="muted">${won > 0n ? (claim > 0n ? `Your ${SIDES[m.outcome]} position won.` : (LIVE ? 'Your payout is in your wallet.' : 'Your payout is in your demo wallet.')) : 'Your position did not win this time.'}</p>` : ''}
       ${claim > 0n ? `<button type="button" class="primary" id="claim">Claim ${usd(claim)} tUSD</button>` :
         `<button type="button" class="primary" id="next">${mine > 0n ? (won > 0n ? 'Claimed. See the next market' : 'See the next market') : 'See the next market'}</button>`}`;
   }
@@ -192,10 +258,10 @@ function renderProof() {
   const f = dep.feeds[m.ticker];
   const settleBlock = m.settleRoundId
     ? `<dt>Settled with</dt><dd>${roundLabel(m.settleRoundId)}<br><span class="mono">${px(m.settleAnswer)}</span> · ${fmtTime(m.settleUpdatedAt)}</dd><dt>Move</dt><dd class="mono">${movePct(m)} (${m.moveBps} bps) → ${STATE[m.state] === 'VOID' ? 'refund' : SIDES[m.outcome]}</dd>`
-    : `<dt>Settles with</dt><dd>first round printed at or after ${fmtTime(dep.closeTime)}</dd>`;
+    : `<dt>Settles with</dt><dd>first round printed at or after ${fmtTime(closeOf(m))}</dd>`;
   const ev = S.log.filter((l) => (l.ev.eventName === 'RoundMirrored' ? l.addr === f.replay.toLowerCase() : Number(l.ev.args?.id) === S.ids[S.sel])).slice(0, 6);
   const line = (l) => {
-    const a = l.ev.args; const who = l.by.toLowerCase() === dep.relayer.toLowerCase() ? 'relayer' : 'you';
+    const a = l.ev.args; const who = dep.relayer && l.by.toLowerCase() === dep.relayer.toLowerCase() ? 'relayer' : 'you';
     const txt = {
       PositionTaken: () => `You took ${SIDES[a.side]} · ${usd(a.amount, 0)} tUSD`,
       Settled: () => `Settled ${SIDES[a.outcome]} (${a.moveBps} bps) by ${who}`,
@@ -204,7 +270,7 @@ function renderProof() {
       RoundMirrored: () => `Mirrored ${roundLabel(a.roundId)} · ${px(a.answer)}`,
       MarketCreated: () => 'Market created',
     }[l.ev.eventName];
-    return txt ? `<li><span>${txt()}</span><span class="h">blk ${l.block} · ${l.hash.slice(0, 8)}</span></li>` : '';
+    return txt ? `<li><span>${txt()}</span><span class="h">blk ${l.block} · ${txLink(l.hash)}</span></li>` : '';
   };
   $('proof').innerHTML = `
     <h2>How it settles</h2>
@@ -215,7 +281,8 @@ function renderProof() {
     </ol>
     <dl class="kv">
       <dt>Feed</dt><dd>Coinbase ${m.ticker} on Base mainnet<br><a href="https://basescan.org/address/${f.mainnet}" target="_blank" rel="noopener" class="mono">${short(f.mainnet)}</a></dd>
-      <dt>This demo</dt><dd>Local chain: replay code at the same address. A relayer copies the real mainnet rounds (same ids, values, times); each can be checked on Basescan.</dd>
+      ${LIVE ? `<dt>On Base Sepolia</dt><dd>Replay feed ${addrLink(f.replay)}. A relayer copies the real mainnet rounds (same ids, values, times); each can be checked on Basescan.<br>Market ${addrLink(dep.market)}</dd>`
+        : '<dt>This demo</dt><dd>Local chain: replay code at the same address. A relayer copies the real mainnet rounds (same ids, values, times); each can be checked on Basescan.</dd>'}
       <dt>Reference</dt><dd>${roundLabel(m.refRoundId)}<br><span class="mono">${px(m.refAnswer)}</span> · ${fmtTime(m.refUpdatedAt)}</dd>
       ${settleBlock}
     </dl>
@@ -301,14 +368,16 @@ async function trySettleEarly() {
   const m = S.markets[S.sel];
   await busy(`Asking the contract to settle ${m.ticker} now…`, async () => {
     const [rid] = await read(dep.feeds[m.ticker].replay, 'ReplayFeed', 'latestRoundData');
-    await send(dep.market, 'GapMarket', 'settle', [BigInt(S.ids[S.sel]), rid]);
+    // Live, after close: settle with the first round at or after close (that is what the contract accepts).
+    const r = LIVE && chainNow() >= closeOf(m) ? (await findFirstAtOrAfter(dep.feeds[m.ticker].replay, closeOf(m))) ?? rid : rid;
+    await send(dep.market, 'GapMarket', 'settle', [BigInt(S.ids[S.sel]), r]);
   });
 }
 async function claim() {
   const m = S.markets[S.sel];
   await busy(`Claiming your ${m.ticker} payout…`, async () => {
     await send(dep.market, 'GapMarket', 'claim', [BigInt(S.ids[S.sel])]);
-    toast('Payout sent to your demo wallet');
+    toast(LIVE ? 'Payout sent to your wallet' : 'Payout sent to your demo wallet');
   });
 }
 async function faucet() {
@@ -331,10 +400,12 @@ document.addEventListener('click', (e) => {
   const ch = e.target.closest('[data-amt]');
   if (ch) { S.amount = ch.dataset.amt; renderTrade(); return; }
   const id = e.target.closest('button')?.id;
-  if (id === 'take') take();
-  else if (id === 'claim') claim();
+  if (id === 'take') needWallet(take)();
+  else if (id === 'claim') needWallet(claim)();
   else if (id === 'next') { S.sel = (S.sel + 1) % S.markets.length; render(); }
-  else if (id === 'faucet') faucet();
+  else if (id === 'faucet' || id === 'faucet-top') needWallet(faucet)();
+  else if (id === 'connect') connect();
+  else if (LIVE) { if (id === 'early') needWallet(trySettleEarly)(); }
   else if (id === 'skip') skip();
   else if (id === 'early') trySettleEarly();
   else if (id === 'reset') reset();
@@ -364,12 +435,37 @@ async function loadLive() {
   }
 }
 
+// Live page: wallet controls instead of the local chain controls, and testnet wording.
+function setupLive() {
+  document.querySelector('.demo').innerHTML = '<span id="wallet"></span><button class="btn-text" id="faucet-top" type="button">Get test tUSD</button>';
+  renderWallet();
+  document.querySelector('.markets .col-head h2').textContent = 'Base Sepolia: this weekend';
+  document.querySelector('.markets .note').textContent = 'Pools hold test tUSD from anyone on Base Sepolia.';
+  document.querySelector('.foot').innerHTML = '<span>Base Sepolia testnet. tUSD is a test token with no value. Prices are relayed from the Base mainnet Coinbase/Chainlink NAV feeds.</span>' +
+    `<span>Market <a href="${SCAN}/address/${dep.market}" target="_blank" rel="noopener" class="mono">${short(dep.market)}</a> · tUSD <a href="${SCAN}/address/${dep.token}" target="_blank" rel="noopener" class="mono">${short(dep.token)}</a></span>`;
+  const eth = window.ethereum;
+  if (eth?.on) {
+    eth.on('accountsChanged', async (a) => { useAccount(a?.[0]); await load().catch(() => {}); render(); });
+  }
+  // Reconnect silently if this site was already approved.
+  eth?.request({ method: 'eth_accounts' }).then(async (a) => { if (a?.[0]) { useAccount(a[0]); await load().catch(() => {}); render(); } }).catch(() => {});
+}
+
 (async () => {
+  if (LIVE) setupLive();
   // Static first paint from the real Friday prints, so chain reads fill in without moving the layout.
-  $('rows').innerHTML = weekend.markets.map((m) => `<tr><td class="tk">${m.ticker}</td><td class="num">${px(m.ref.answer)}</td><td class="num muted">…</td><td></td></tr>`).join('');
+  $('rows').innerHTML = weekend.markets.map((m) => `<tr><td class="tk">${m.ticker}</td><td class="num">${LIVE ? '…' : px(m.ref.answer)}</td><td class="num muted">…</td><td></td></tr>`).join('');
   $('live-rows').innerHTML = weekend.live.map((l) => `<tr><td class="tk">${l.ticker}</td><td class="num muted">…</td><td></td></tr>`).join('');
-  try { await syncClock(); await load(); render(); }
-  catch (e) { $('trade').innerHTML = `<div class="q">Can't reach the local chain</div><p>${esc(plain(e))}</p>`; }
+  if (!DEPLOYED) {
+    $('rows').innerHTML = '<tr><td colspan="4" class="muted">Contracts not deployed yet.</td></tr>';
+    $('trade').innerHTML = '<div class="q">Contracts not deployed yet</div><p class="muted">The Base Sepolia contracts are not live yet. The mainnet feeds below are read directly.</p>';
+    renderClock();
+  } else {
+    try {
+      await syncClock(); await load(); render();
+      if (LIVE && !S.markets.length) { $('rows').innerHTML = '<tr><td colspan="4" class="muted">No markets yet.</td></tr>'; $('trade').innerHTML = '<div class="q">No markets open yet</div><p class="muted">Markets open once the stock feeds go silent for the weekend.</p>'; renderClock(); }
+    } catch (e) { $('trade').innerHTML = `<div class="q">Can't reach ${LIVE ? 'Base Sepolia' : 'the local chain'}</div><p>${esc(plain(e))}</p>`; }
+  }
   loadLive();
   setInterval(renderClock, 1000);
 })();
