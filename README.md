@@ -2,7 +2,16 @@
 
 **Stock feeds on Base go silent all weekend. Take a side on their first print after the weekend.**
 
-Built for Base Stocks Maxxing Season, **Programmable Stock Markets** track. Prototype on a local replay of Base: test token only (tUSD has no value), no real stocks bought or sold. A Base Sepolia deploy script is included, not yet run.
+Built for Base Stocks Maxxing Season, **Programmable Stock Markets** track. Prototype on a local replay of Base: test token only (tUSD has no value), no real stocks bought or sold. Live on Base Sepolia since 12 Dec 2026: https://stuartyo.github.io/weekend-gap/ (test token only).
+
+**Base Sepolia (chain 84532)**
+
+| Contract | Address |
+|---|---|
+| GapMarket | [`0x5cbbe568de1e1d06e1a8c53641842b7c1a6c0c13`](https://sepolia.basescan.org/address/0x5cbbe568de1e1d06e1a8c53641842b7c1a6c0c13) |
+| TestUSD (tUSD, no value) | [`0xb65d326e03b0a77409bafce1660c5ee2e116bf7b`](https://sepolia.basescan.org/address/0xb65d326e03b0a77409bafce1660c5ee2e116bf7b) |
+
+Eight ReplayFeed contracts (NVDA, AAPL, TSLA, MSFT, AMZN, GOOGL, META, COIN) mirror the Base mainnet Coinbase/Chainlink proxies round by round; addresses are in `web/src/data/sepolia.json`. Transactions carry the Base Builder Code `bc_qff3sfrq` (ERC-8021 suffix).
 
 ![Saturday: markets open while the feeds are frozen](docs/screen-open.png)
 
@@ -39,7 +48,7 @@ That silence is also a question everyone has on Sunday night: where will the sto
 | `scripts/feeds.mjs` | The eight Base mainnet proxy addresses (Chainlink's Base feed directory, "Coinbase TICKER", us_equities_24/5) |
 | `scripts/fetch-rounds.mjs` | Reads real rounds from those proxies (public RPC, read-only) |
 | `scripts/deploy-local.js` | Local chain starting Saturday 21 Nov 2026: replay code at the real proxy addresses, 8 markets from Friday's real rounds |
-| `scripts/sepolia.js` | Base Sepolia deploy + relayer that copies every mainnet round in order. **Included, not yet run.** |
+| `scripts/sepolia.js` | Base Sepolia deploy + relayer that copies every mainnet round in order. Deployed 12 Dec 2026; markets for the 12–13 Dec weekend are open. |
 | `web/` | The app (Vite + viem). The left column also reads the **live** mainnet feeds and shows how long each has been silent this weekend. |
 
 ## Run it

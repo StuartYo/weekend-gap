@@ -8,6 +8,10 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createPublicClient, http } from 'viem';
 import { base } from 'viem/chains';
 import { FEEDS } from './feeds.mjs';
+import { Attribution } from 'ox/erc8021';
+
+// Base Builder Code (ERC-8021) appended to every relay and market-opening transaction.
+const dataSuffix = Attribution.toDataSuffix({ codes: [process.env.BUILDER_CODE || 'bc_qff3sfrq'] });
 
 const FILE = 'sepolia-deployment.json';
 const OUT = [{ type: 'uint80' }, { type: 'int256' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'uint80' }];
@@ -41,7 +45,7 @@ for (const [tk, f] of Object.entries(dep.feeds)) {
   for (; next <= latest; next++) {
     if ((next & LOW) === 0n) continue;
     const [rid, answer, startedAt, updatedAt] = await mainnet.readContract({ address: f.mainnet, abi: AGG, functionName: 'getRoundData', args: [next] });
-    await replay.write.push([rid, answer, startedAt, updatedAt]);
+    await replay.write.push([rid, answer, startedAt, updatedAt], { dataSuffix });
     console.log('mirrored', tk, rid.toString(), Number(answer) / 1e8);
   }
 }
@@ -50,7 +54,7 @@ if (process.env.OPEN_CLOSE) {
   const close = BigInt(Math.floor(Date.parse(process.env.OPEN_CLOSE) / 1000));
   const market = await hre.viem.getContractAt('GapMarket', dep.market);
   for (const [i, tk] of Object.keys(dep.feeds).entries()) {
-    await market.write.createMarket([i, close, 100]);
+    await market.write.createMarket([i, close, 100], { dataSuffix });
     console.log('opened', tk);
   }
 }
